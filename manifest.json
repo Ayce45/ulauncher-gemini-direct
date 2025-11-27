@@ -2,7 +2,7 @@
 	"required_api_version": "^2.0.0",
 	"name": "Gemini Direct ✨",
 	"description": "Get answers from Gemini AI directly in your Ulauncher window.",
-	"developer_name": "Georgios Kalligas",
+	"developer_name": "Evan JUGE",
 	"icon": "images/icon.png",
     "homepage": "https://github.com/kalligator/ulauncher-gemini-direct",
     "support_url": "https://github.com/kalligator/ulauncher-gemini-direct/issues",
@@ -16,13 +16,6 @@
 			"name": "Primary Keyword",
 			"description": "The keyword to trigger the extension (e.g., gm)",
 			"default_value": "gm"
-		},
-		{
-			"id": "alt_keyword",
-			"type": "keyword",
-			"name": "Alternative Keyword",
-			"description": "Optional secondary keyword (useful for non-Latin keyboards)",
-			"default_value": "γμ"
 		},
 		{
 			"id": "api_key",

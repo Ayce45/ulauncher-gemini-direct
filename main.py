@@ -30,6 +30,21 @@ Do NOT use transliteration or English in the final response for these transliter
 
 Be concise (try not to exceed 1000 characters for the answer part) but thorough. Ground answers with Google Search when possible. Do not include any disclaimers or unnecessary information. Provide a clear, direct answer suitable for a quick glance."""
 
+# Predefined prompt contexts for specific tasks
+PREDEFINED_PROMPTS = {
+    'fix': """You are a text correction specialist. Your task is to fix spelling, grammar, and punctuation errors in the provided text while preserving the original meaning and style.
+
+Instructions:
+- Correct all spelling mistakes
+- Fix grammar errors
+- Improve punctuation where necessary
+- Maintain the original tone and style
+- Keep the same language as the input
+- Only return the corrected text, no explanations
+
+If the text is already correct, return it as-is."""
+}
+
 def clean_markdown(text):
     """Removes simple markdown formatting."""
     text = re.sub(r'\*\*(.*?)\*\*', r'\1', text)
@@ -206,6 +221,24 @@ class PreferencesEventListener(EventListener):
 
 
 class KeywordQueryEventListener(EventListener):
+
+    def _parse_query_with_prompt(self, query):
+        """Parses query to extract prompt_id if present in format :<prompt_id> <actual_query>"""
+        # Check if query starts with prompt_id format
+        if query.startswith(':') and ' ' in query:
+            colon_index = query.find(':')
+            space_index = query.find(' ')
+            if colon_index == 0 and space_index > 1:
+                prompt_id = query[1:space_index]  # Extract prompt_id after ':'
+                actual_query = query[space_index + 1:].strip()  # Extract actual query
+                return prompt_id, actual_query
+        return None, query
+
+    def _get_prompt_context(self, prompt_id, config):
+        """Gets the appropriate prompt context based on prompt_id"""
+        if prompt_id and prompt_id in PREDEFINED_PROMPTS:
+            return PREDEFINED_PROMPTS[prompt_id]
+        return config.get('prompt_context', '')
 
     def _load_preferences(self, extension):
         """Loads and validates preferences."""
@@ -503,7 +536,11 @@ class KeywordQueryEventListener(EventListener):
 
     # --- Main event handler ---
     def on_event(self, event, extension):
-        query = event.get_argument() or ""
+        raw_query = event.get_argument() or ""
+
+        # Parse query for potential prompt_id
+        prompt_id, query = self._parse_query_with_prompt(raw_query)
+
         items = []
 
         try:
@@ -524,10 +561,19 @@ class KeywordQueryEventListener(EventListener):
 
         # --- Handle empty query ---
         if not query:
+            # Show help text with prompt_id examples
+            description = 'Type your question to get an AI-powered answer'
+            if not raw_query:  # Only show examples if completely empty
+                description += ' | Use :fix for text correction'
+            elif raw_query.startswith(':'):
+                # Show available prompt IDs when typing :
+                available_prompts = ', '.join(PREDEFINED_PROMPTS.keys())
+                description = f'Available prompts: {available_prompts}'
+
             items.append(ExtensionResultItem(
                 icon='images/icon.png', # Use main extension icon for placeholder
                 name=f'Ask Gemini ({config["model_name"]})',
-                description='Type your question to get an AI-powered answer',
+                description=description,
                 # No useful action on enter here, maybe copy placeholder?
                 on_enter=CopyToClipboardAction(f'Gemini Direct ({config["model_name"]}) ready.')
             ))
@@ -545,9 +591,15 @@ class KeywordQueryEventListener(EventListener):
 
         # --- Execute API call and process response ---
         try:
-            response = self._call_gemini_api(config, query)
+            # Get the appropriate prompt context based on prompt_id
+            prompt_context = self._get_prompt_context(prompt_id, config)
+            # Temporarily override the config's prompt_context for this request
+            config_with_prompt = config.copy()
+            config_with_prompt['prompt_context'] = prompt_context
+
+            response = self._call_gemini_api(config_with_prompt, query)
             # Pass the config dict containing the loaded preferences
-            items = self._process_api_response(response, config, query, extension)
+            items = self._process_api_response(response, config_with_prompt, query, extension)
 
         except requests.exceptions.Timeout:
             error_message = 'Connection timed out. Check network or API status.'
